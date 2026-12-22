@@ -17,8 +17,11 @@ function head(x, step, base, { acc = '', hollow = false } = {}) {
     + (acc ? `<text x="${x - 10}" y="${y + 6}" text-anchor="end" class="acc">${acc}</text>` : '');
 }
 function miniStaff(midi, n) {
-  const step = stepOf(midi, n), base = step < 28 ? 56 : step > 40 ? 88 : 72;
-  return staff(120, base) + head(82, step, base, { acc: accText(n.a) });
+  let step = stepOf(midi, n);
+  const high = step > 45; // no cabe: se escribe una octava abajo y se marca 8va
+  if (high) step -= 7;
+  const base = step < 28 ? 56 : step > 40 ? 88 : 72;
+  return staff(120, base) + head(82, step, base, { acc: accText(n.a) }) + (high ? '<text x="100" y="14">8va</text>' : '');
 }
 
 function score(seq, noteOf) {

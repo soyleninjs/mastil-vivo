@@ -5,7 +5,7 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 
 const S = { // ajustes; se recuerdan entre visitas
   tab: 'ruta', names: 'do', label: 'note', bpm: 70, click: true,
-  root: 9, song: 'aire', mode: 'ritmo', note: -1, notes: 'explorar', range: 5, nat: true, str: 0,
+  guitar: 'acustica', root: 9, song: 'aire', mode: 'ritmo', note: -1, notes: 'explorar', range: 5, nat: true, str: 0,
   scale: 'pentam', box: 0, chord: '', voice: 0, arp: 'm', arpS: 6,
   tech: 'alterna', ex: 0, theory: 'intervalos', iv: 7, build: '1 3 5', key: 0, fig: 3,
   ...load('mastil.ajustes', {}),
@@ -26,16 +26,20 @@ const degText = d => d.replace(/b/g, '♭').replace(/#/g, '♯');
 /* ---------- mástil ---------- */
 const cells = {};
 const neck = $('neck');
-{
-  const w = Array.from({ length: FRETS }, (_, i) => `${(2 ** (-i / 14)).toFixed(3)}fr`);
+const fretCount = () => (S.guitar === 'electrica' ? 21 : FRETS);
+function buildNeck() {
+  const frets = fretCount();
+  neck.dataset.frets = frets;
+  for (const k in cells) delete cells[k];
+  const w = Array.from({ length: frets }, (_, i) => `${(2 ** (-i / 14)).toFixed(3)}fr`);
   neck.style.gridTemplateColumns = `58px ${w.join(' ')}`;
   let h = '';
-  for (let s = 1; s <= 6; s++) for (let f = 0; f <= FRETS; f++) {
+  for (let s = 1; s <= 6; s++) for (let f = 0; f <= frets; f++) {
     h += `<button class="cell" data-s="${s}" data-f="${f}" tabindex="${s === 6 && !f ? 0 : -1}" aria-label="Cuerda ${s}, traste ${f}" style="grid-area:${s}/${f + 1};--g:${1 + s * .55}px"><span class="dot"></span></button>`;
   }
-  for (const f of [3, 5, 7, 9, 15, 17, 19]) h += `<i class="inlay" style="grid-area:3/${f + 1}/5"></i>`;
+  for (const f of [3, 5, 7, 9, 15, 17, 19, 21].filter(f => f <= frets)) h += `<i class="inlay" style="grid-area:3/${f + 1}/5"></i>`;
   h += `<i class="inlay" style="grid-area:2/13"></i><i class="inlay" style="grid-area:5/13"></i>`;
-  for (let f = 0; f <= FRETS; f++) h += `<span class="fnum" style="grid-column:${f + 1}">${f || 'aire'}</span>`;
+  for (let f = 0; f <= frets; f++) h += `<span class="fnum" style="grid-column:${f + 1}">${f || 'aire'}</span>`;
   neck.innerHTML = h;
   neck.querySelectorAll('.cell').forEach(c => { cells[`${c.dataset.s}-${c.dataset.f}`] = c; });
 }
@@ -559,9 +563,13 @@ function render() {
   stop(); G = null;
   const a = document.activeElement?.dataset || {}, sel = a.set ? `[data-set="${a.set}"][data-v="${a.v}"]` : a.do && a.v ? `[data-do="${a.do}"][data-v="${a.v}"]` : '';
   if (!TABS[S.tab]) S.tab = 'ruta';
+  tone = S.guitar;
+  if (+neck.dataset.frets !== fretCount()) buildNeck();
+  document.body.classList.toggle('electric', S.guitar === 'electrica');
   $('mini').innerHTML = staff(120, 72); drawHand(); drawPick();
   $('nav').innerHTML = Object.entries(TABS).map(([k, [l]]) => `<button data-set="tab" data-v="${k}" aria-pressed="${S.tab === k}">${l}</button>`).join('');
   const seg = (k, l) => `<div role="group">${l.map(([v, t]) => `<button data-set="${k}" data-v="${v}" aria-pressed="${S[k] === v}">${t}</button>`).join('')}</div>`;
+  $('guitar').innerHTML = seg('guitar', [['acustica', 'Acústica'], ['electrica', 'Eléctrica']]);
   $('opts').innerHTML = seg('label', [['note', 'Notas'], ['deg', 'Grados'], ['fin', 'Dedos']]) + seg('names', [['do', 'Do Re Mi'], ['c', 'C D E']]);
   const html = TABS[S.tab][1]();
   $('panel').innerHTML = `<div id="mission">${missionBar()}</div>${html}`;
@@ -618,12 +626,104 @@ function activate(b) {
     if (playing === 'turn') mark(turnAt);
     return;
   }
-  if (!['label', 'names'].includes(set)) M = null;
+  if (!['label', 'names', 'guitar'].includes(set)) M = null;
   if (['song', 'tab', 'mode'].includes(set)) P.result = null;
   if (set === 'tech') S.ex = 0;
   render();
+  if (set === 'guitar') strum(voicings(4, 'm')[0].notes); // muestra el sonido
   if (['note', 'str'].includes(set) && S.notes === 'explorar') pluck(V.seq[0]);
 }
+/* ---------- tocar, rasguear y estirar cuerdas ---------- */
+const free = () => !G && !P.live && playing !== 'turn';
+function tapCell(s, f) {
+  if (playing) { stop(); paint(); }
+  const held = V.chord?.find(n => n.s === s); // con un acorde puesto, la mano izquierda no se mueve
+  if (V.chord && !held) return null; // cuerda que no se toca en ese acorde
+  const n = held || { s, f, fin: V.dots?.[`${s}-${f}`]?.cls !== 'ghost' ? V.dots?.[`${s}-${f}`]?.fin : undefined };
+  const voice = pluck({ s: n.s, f: n.f });
+  readout(n);
+  paint();
+  for (const k in cells) { // el mismo sonido, en otros lugares
+    const [s2, f2] = k.split('-').map(Number);
+    if (!held && midiOf(s2, f2) === midiOf(n.s, n.f)) setCell(k, { ...V.dots?.[k], cls: `${V.dots?.[k]?.cls || ''} same` });
+  }
+  wobble(s);
+  return { voice, n };
+}
+function wobble(s) {
+  const row = Object.keys(cells).filter(k => k.startsWith(`${s}-`)).map(k => cells[k]);
+  row.forEach(c => c.classList.remove('wobble'));
+  cells[`${s}-0`].getBoundingClientRect(); // reinicia la animación
+  row.forEach(c => c.classList.add('wobble'));
+}
+const rowH = 42, MAX_BEND = 4; // semitonos: dos tonos
+let drag = null;
+function fretAt(x) {
+  let f = 0;
+  while (f < fretCount() && x > cells[`1-${f}`].getBoundingClientRect().right) f++;
+  return f;
+}
+neck.addEventListener('pointerdown', e => {
+  const c = e.target.closest('.cell');
+  if (!c || e.button || !free()) return;
+  endDrag();
+  audio();
+  const s = +c.dataset.s, f = +c.dataset.f, hit = tapCell(s, f);
+  drag = { id: e.pointerId, y0: e.clientY, y: e.clientY, x0: e.clientX, skip: s, mode: 'wait', hit, timer: 0 };
+  // si se queda quieto un instante, la nota queda agarrada y se puede estirar
+  if (hit?.n.f) drag.timer = setTimeout(() => {
+    if (drag?.mode !== 'wait') return;
+    drag.mode = 'bend';
+    cells[`${hit.n.s}-${hit.n.f}`].classList.add('held');
+  }, 220);
+});
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!free() || !(e.buttons & 1)) return endDrag();
+  if (drag.mode === 'wait' && Math.abs(e.clientY - drag.y0) > 7) { drag.mode = 'strum'; clearTimeout(drag.timer); }
+  if (drag.mode === 'strum') {
+    const top = neck.getBoundingClientRect().top;
+    const a = drag.y - top, z = e.clientY - top, down = z > a;
+    for (let i = 0; i < 6; i++) { // todas las cuerdas cruzadas, aunque el movimiento sea rápido
+      const s = down ? i + 1 : 6 - i, mid = (s - .5) * rowH;
+      if (!(down ? a < mid && z >= mid : a > mid && z <= mid)) continue;
+      if (drag.skip === s) { drag.skip = 0; continue; }
+      drag.skip = 0;
+      tapCell(s, fretAt(e.clientX));
+    }
+    drag.y = e.clientY;
+  }
+  if (drag.mode === 'bend') bend(e.clientY - drag.y0, e.clientY);
+});
+function bend(dy) {
+  const { n, voice } = drag.hit;
+  const semis = Math.min(MAX_BEND, Math.max(0, Math.abs(dy) - 4) / 26);
+  bendTo(voice, semis);
+  const push = Math.sign(dy) * Math.min(Math.abs(dy), 108), cell = cells[`${n.s}-${n.f}`];
+  const x = cell.offsetLeft + cell.offsetWidth / 2, y = (n.s - .5) * rowH;
+  let line = $('bent');
+  if (!line) {
+    neck.insertAdjacentHTML('beforeend', '<svg id="bent" aria-hidden="true"><path/></svg>');
+    line = $('bent');
+    Object.keys(cells).filter(k => k.startsWith(`${n.s}-`)).forEach(k => cells[k].classList.add('nostring'));
+  }
+  line.firstChild.setAttribute('d', `M0 ${y}L${x} ${y + push}L${neck.scrollWidth} ${y}`);
+  cell.firstChild.style.transform = `translateY(${push}px)`;
+  const tones = Math.round(semis * 2) / 4;
+  $('small').textContent = tones ? `Bending +${String(tones).replace('.', ',')} ${tones > 1 ? 'tonos' : 'tono'}${semis === MAX_BEND ? ' · tope' : ''}` : 'Agarrada: muévela arriba o abajo';
+}
+function endDrag() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  if (drag.mode === 'bend') {
+    bendTo(drag.hit.voice, 0); // la cuerda regresa a su nota
+    $('bent')?.remove();
+    for (const k in cells) { cells[k].classList.remove('held', 'nostring'); cells[k].firstChild.style.transform = ''; }
+  }
+  drag = null;
+}
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
 document.addEventListener('click', e => {
   if (e.target.closest('#pick') && lastStroke[1]) return handSide($('pick'), ...lastStroke, true); // repetir en lento
   const c = e.target.closest('.cell');
@@ -632,15 +732,7 @@ document.addEventListener('click', e => {
     if (P.live) return; // el sonido de la pantalla confundiría al micrófono
     if (playing === 'turn') return turnHit(s, f);
     if (G) return gameHit(s, f);
-    if (playing) { stop(); paint(); }
-    pluck({ s, f });
-    const d = V.dots?.[`${s}-${f}`];
-    readout({ s, f, fin: d?.cls !== 'ghost' ? d?.fin : undefined });
-    paint();
-    for (const k in cells) { // el mismo sonido, en otros lugares
-      const [s2, f2] = k.split('-').map(Number);
-      if (midiOf(s2, f2) === midiOf(s, f)) setCell(k, { ...V.dots?.[k], cls: `${V.dots?.[k]?.cls || ''} same` });
-    }
+    if (!e.detail) tapCell(s, f); // teclado; con mouse o dedo ya sonó al presionar
     return;
   }
   const b = e.target.closest('[data-set],[data-do],[data-play],[data-step]');

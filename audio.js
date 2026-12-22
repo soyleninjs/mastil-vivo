@@ -1,27 +1,36 @@
 // Cuerda pulsada sintetizada (Karplus-Strong): sin archivos de sonido
-let ctx, out;
+let ctx, out, tone = 'acustica';
+const bus = {};
 const cache = {}, ringing = {};
 function audio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     out = ctx.createDynamicsCompressor();
-    // caja de resonancia: dos realces graves y menos brillo
-    const eq = [['peaking', 110, 4], ['peaking', 220, 3], ['highshelf', 4500, -8]].map(([type, freq, db]) => {
+    out.connect(ctx.destination);
+    const filter = (type, freq, db = 0) => {
       const f = ctx.createBiquadFilter();
       f.type = type; f.frequency.value = freq; f.gain.value = db;
       return f;
-    });
-    [out, ...eq, ctx.destination].reduce((a, b) => a.connect(b));
+    };
+    const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+    const chain = nodes => (nodes.reduce((a, b) => (a.connect(b), b)).connect(out), nodes[0]);
+    // acústica: caja de resonancia (dos realces graves y menos brillo)
+    bus.acustica = chain([filter('peaking', 110, 4), filter('peaking', 220, 3), filter('highshelf', 4500, -8)]);
+    // eléctrica: preamplificador que satura y bocina de amplificador
+    const amp = ctx.createWaveShaper();
+    amp.curve = Float32Array.from({ length: 2048 }, (_, i) => Math.tanh(3 * (i / 1023.5 - 1)));
+    amp.oversample = '4x';
+    bus.electrica = chain([filter('highpass', 110), gain(7), amp, filter('peaking', 900, 4), filter('lowpass', 4200), filter('lowpass', 5000), gain(.32)]);
   }
   if (ctx.state !== 'running') ctx.resume();
   return ctx;
 }
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 function stringBuffer(midi, mute) {
-  const key = midi + (mute ? 'm' : '');
+  const key = `${tone} ${midi}${mute ? 'm' : ''}`;
   if (cache[key]) return cache[key];
   const sr = ctx.sampleRate, n = Math.floor(sr / hz(midi)), len = Math.floor(sr * (mute ? .5 : 3));
-  const b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0), k = mute ? .46 : .4985;
+  const b = ctx.createBuffer(1, len, sr), d = b.getChannelData(0), k = mute ? .46 : tone === 'electrica' ? .4994 : .4985; // la eléctrica sostiene más
   const noise = Float32Array.from({ length: n }, () => Math.random() * 2 - 1), pos = Math.round(n * .18); // punto donde ataca la púa
   let peak = 0;
   for (let i = 0; i < n; i++) {
@@ -55,9 +64,12 @@ function pluck(n, t, dur = 1, from) {
   }
   ringing[n.s]?.gain.setTargetAtTime(0, t, .015); // una cuerda solo suena una nota a la vez
   ringing[n.s] = g;
-  src.connect(g).connect(out);
+  src.connect(g).connect(bus[tone]);
   src.start(t);
+  return { src, rate };
 }
+// estirar la cuerda que ya suena
+const bendTo = (v, semis) => v.src.playbackRate.setTargetAtTime(v.rate * 2 ** (semis / 12), ctx.currentTime, .015);
 function click(t, strong) {
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.frequency.value = strong ? 1600 : 1100;

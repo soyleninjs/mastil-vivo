@@ -19,6 +19,9 @@ nav{display:flex;gap:4px;scrollbar-width:none!important}
 nav button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;font-weight:500}
 nav button:hover{background:var(--deep)}
 nav [aria-pressed=true]{background:#fff;color:var(--deep)}
+#guitar{margin-left:auto}#guitar div{display:flex;background:var(--deep);border-radius:24px;padding:2px}
+#guitar button{min-height:40px;padding:0 14px;border-radius:20px;font-size:15px}#guitar [aria-pressed=true]{background:#21130f;color:#8ff0d2;font-weight:600}
+.electric #neck{--wood:#17151a;--wood2:#26232b}
 .now{display:flex;align-items:center;gap:20px;min-height:136px;padding-block:14px}
 .say{flex:1;display:grid}
 #big{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:700;letter-spacing:-.03em;text-wrap:balance}
@@ -58,6 +61,13 @@ nav [aria-pressed=true]{background:#fff;color:var(--deep)}
 .root:is(.f1,.f2,.f3,.f4) .dot{border:3px solid #ff3b22}
 .target:is(.f1,.f2,.f3,.f4) .dot{box-shadow:0 0 0 5px #fff;transform:scale(1.15)}
 .bar{align-self:stretch;justify-self:center;width:32px;margin-block:5px;border-radius:16px;background:var(--cream);opacity:.45;pointer-events:none;z-index:1}
+#neck{touch-action:pan-x;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.wobble::before{animation:wobble .35s}
+.held{z-index:5}.held .dot{outline:3px solid var(--mint);outline-offset:3px}
+.nostring::before{display:none}
+#bent{position:absolute;left:0;top:0;width:100%;height:252px;overflow:visible;pointer-events:none;z-index:1}
+#bent path{fill:none;stroke:var(--mint);stroke-width:3}
+@keyframes wobble{20%{transform:translateY(-3px)}40%{transform:translateY(3px)}60%{transform:translateY(-2px)}80%{transform:translateY(1px)}}
 @keyframes beat{to{box-shadow:0 0 0 10px #8ff0d233}}
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 
