@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mástil vivo</title>
+<meta name="claude:search" content="Página interactiva en español para aprender guitarra jugando sobre un mástil con sonido. Incluye una ruta de misiones, juegos para reconocer notas, escalas, acordes, arpegios, técnicas como sweep y púa alternada, teoría y ritmo. Cada ejercicio muestra dedo, púa, partitura y tablatura, y puede escuchar tu guitarra por el micrófono y calificarte. Mástil oscuro sobre fondo rojo. También: guitar fretboard trainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Music&family=Outfit:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="stage">
+  <div class="top">
+    <h1>Mástil vivo</h1>
+    <nav id="nav" class="scroll" aria-label="Secciones"></nav>
+  </div>
+  <div class="now">
+    <div class="say"><strong id="big" aria-live="polite"></strong><span id="small"></span></div>
+    <svg id="mini" viewBox="0 0 120 96" role="img" aria-label="Nota en el pentagrama"></svg>
+    <figure><svg id="hand" viewBox="10 24 150 150" role="img" aria-label="Dedo de la mano izquierda"></svg><figcaption id="handName"></figcaption></figure>
+    <figure><svg id="pick" viewBox="0 0 310 178" role="img" aria-label="Movimiento de la púa; toca para verlo en lento"></svg><figcaption>Mano derecha · toca para verla lenta</figcaption></figure>
+  </div>
+  <div class="scroll" id="neckScroll"><div id="neck" role="group" aria-label="Mástil. Usa las flechas para moverte y Enter para tocar"></div></div>
+  <div class="opts" id="opts"></div>
+</header>
+<main id="panel"></main>
+<script src="theory.js"></script>
+<script src="audio.js"></script>
+<script src="score.js"></script>
+<script src="visuals.js"></script>
+<script src="pitch.js"></script>
+<script src="game.js"></script>
+<script src="mic.js"></script>
+<script src="pista.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
