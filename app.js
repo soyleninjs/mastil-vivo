@@ -633,19 +633,17 @@ function activate(b) {
   if (set === 'guitar') strum(voicings(4, 'm')[0].notes); // muestra el sonido
   if (['note', 'str'].includes(set) && S.notes === 'explorar') pluck(V.seq[0]);
 }
-/* ---------- tocar, rasguear y estirar cuerdas ---------- */
+/* ---------- tocar, estirar (bending) y deslizar (slide) ---------- */
 const free = () => !G && !P.live && playing !== 'turn';
 function tapCell(s, f) {
   if (playing) { stop(); paint(); }
-  const held = V.chord?.find(n => n.s === s); // con un acorde puesto, la mano izquierda no se mueve
-  if (V.chord && !held) return null; // cuerda que no se toca en ese acorde
-  const n = held || { s, f, fin: V.dots?.[`${s}-${f}`]?.cls !== 'ghost' ? V.dots?.[`${s}-${f}`]?.fin : undefined };
-  const voice = pluck({ s: n.s, f: n.f });
+  const n = { s, f, fin: V.dots?.[`${s}-${f}`]?.cls !== 'ghost' ? V.dots?.[`${s}-${f}`]?.fin : undefined };
+  const voice = pluck({ s, f });
   readout(n);
   paint();
   for (const k in cells) { // el mismo sonido, en otros lugares
     const [s2, f2] = k.split('-').map(Number);
-    if (!held && midiOf(s2, f2) === midiOf(n.s, n.f)) setCell(k, { ...V.dots?.[k], cls: `${V.dots?.[k]?.cls || ''} same` });
+    if (midiOf(s2, f2) === midiOf(s, f)) setCell(k, { ...V.dots?.[k], cls: `${V.dots?.[k]?.cls || ''} same` });
   }
   wobble(s);
   return { voice, n };
@@ -668,33 +666,30 @@ neck.addEventListener('pointerdown', e => {
   if (!c || e.button || !free()) return;
   endDrag();
   audio();
-  const s = +c.dataset.s, f = +c.dataset.f, hit = tapCell(s, f);
-  drag = { id: e.pointerId, y0: e.clientY, y: e.clientY, x0: e.clientX, skip: s, mode: 'wait', hit, timer: 0 };
-  // si se queda quieto un instante, la nota queda agarrada y se puede estirar
-  if (hit?.n.f) drag.timer = setTimeout(() => {
-    if (drag?.mode !== 'wait') return;
-    drag.mode = 'bend';
-    cells[`${hit.n.s}-${hit.n.f}`].classList.add('held');
-  }, 220);
+  const hit = tapCell(+c.dataset.s, +c.dataset.f);
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, mode: '', hit, at: hit.n.f };
 });
 addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   if (!free() || !(e.buttons & 1)) return endDrag();
-  if (drag.mode === 'wait' && Math.abs(e.clientY - drag.y0) > 7) { drag.mode = 'strum'; clearTimeout(drag.timer); }
-  if (drag.mode === 'strum') {
-    const top = neck.getBoundingClientRect().top;
-    const a = drag.y - top, z = e.clientY - top, down = z > a;
-    for (let i = 0; i < 6; i++) { // todas las cuerdas cruzadas, aunque el movimiento sea rápido
-      const s = down ? i + 1 : 6 - i, mid = (s - .5) * rowH;
-      if (!(down ? a < mid && z >= mid : a > mid && z <= mid)) continue;
-      if (drag.skip === s) { drag.skip = 0; continue; }
-      drag.skip = 0;
-      tapCell(s, fretAt(e.clientX));
-    }
-    drag.y = e.clientY;
+  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.mode && drag.hit.n.f && Math.max(Math.abs(dx), Math.abs(dy)) > 7) { // la primera dirección decide
+    drag.mode = Math.abs(dx) > Math.abs(dy) ? 'slide' : 'bend';
+    cells[`${drag.hit.n.s}-${drag.hit.n.f}`].classList.add('held');
   }
-  if (drag.mode === 'bend') bend(e.clientY - drag.y0, e.clientY);
+  if (drag.mode === 'bend') bend(dy);
+  if (drag.mode === 'slide') slide(Math.max(1, fretAt(e.clientX)));
 });
+function slide(f) {
+  if (f === drag.at) return;
+  const { n, voice } = drag.hit, old = `${n.s}-${drag.at}`, k = `${n.s}-${f}`;
+  setCell(old, V.dots?.[old]);
+  setCell(k, { ...V.dots?.[k], cls: 'target held' });
+  bendTo(voice, f - n.f);
+  readout({ s: n.s, f }, `Slide ${f > n.f ? '→' : '←'} cuerda ${n.s}, del traste ${n.f} al ${f}`);
+  reveal([k]);
+  drag.at = f;
+}
 function bend(dy) {
   const { n, voice } = drag.hit;
   const semis = Math.min(MAX_BEND, Math.max(0, Math.abs(dy) - 4) / 26);
@@ -714,11 +709,11 @@ function bend(dy) {
 }
 function endDrag() {
   if (!drag) return;
-  clearTimeout(drag.timer);
-  if (drag.mode === 'bend') {
-    bendTo(drag.hit.voice, 0); // la cuerda regresa a su nota
+  if (drag.mode === 'bend') bendTo(drag.hit.voice, 0); // la cuerda regresa a su nota; el slide se queda donde llegó
+  if (drag.mode) {
     $('bent')?.remove();
-    for (const k in cells) { cells[k].classList.remove('held', 'nostring'); cells[k].firstChild.style.transform = ''; }
+    paint();
+    for (const k in cells) { cells[k].classList.remove('nostring'); cells[k].firstChild.style.transform = ''; }
   }
   drag = null;
 }
